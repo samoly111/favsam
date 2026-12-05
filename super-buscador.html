@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buscador multimotor</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--tx:#1d2330;--mut:#667085;--bd:#d9dde5;--ac:#2563eb;--acx:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#12151c;--card:#1b202b;--tx:#e6e9f0;--mut:#9aa3b5;--bd:#2d3444;--ac:#4d8dff;--acx:#0b1020}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,Segoe UI,Arial,sans-serif;padding:20px}
+.w{max-width:860px;margin:auto}
+h1{font-size:22px;margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:14px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 10px}
+input[type=text]{width:100%;padding:10px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font-size:15px}
+input[type=text]:focus{outline:2px solid var(--ac);border-color:transparent}
+.big{font-size:18px!important;padding:12px 14px!important}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.mod{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center}
+.mod label{white-space:nowrap;min-width:110px}
+.mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:10px 16px}
+label{cursor:pointer;display:flex;gap:6px;align-items:center}
+code{background:var(--bg);padding:1px 5px;border-radius:4px;font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:9px 14px;border-radius:8px;cursor:pointer;font-size:14px}
+button:hover{border-color:var(--ac)}
+button.p{background:var(--ac);color:var(--acx);border-color:var(--ac);font-weight:600}
+#prev{font-family:ui-monospace,Consolas,monospace;word-break:break-all;background:var(--bg);padding:10px;border-radius:8px;min-height:40px}
+.eng{display:flex;justify-content:space-between;align-items:center;gap:6px;border:1px solid var(--bd);border-radius:8px;padding:6px 8px}
+.eng button{padding:3px 9px;font-size:13px}
+.n{color:var(--mut);font-size:13px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="w">
+<h1>🔎 Buscador multimotor</h1>
+
+<div class="card">
+  <input type="text" id="q" class="big" placeholder="Palabra o frase a buscar…" autofocus>
+  <div class="row" style="margin-top:10px">
+    <label><input type="checkbox" id="exact"> Frase exacta <code>"…"</code></label>
+    <label style="flex:1;min-width:220px"><span style="white-space:nowrap">Alternativas (OR):</span>
+      <input type="text" id="alt" placeholder="otra, otra palabra…"></label>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Modificadores</h2>
+  <div class="mods" id="mods"></div>
+  <div class="n">Cada modificador se aplica solo si está tildado y tiene valor. No todos los buscadores soportan todos los operadores.</div>
+</div>
+
+<div class="card">
+  <h2>Buscadores</h2>
+  <div class="row" style="margin-bottom:10px">
+    <button id="all">Todos</button><button id="none">Ninguno</button>
+  </div>
+  <div class="grid" id="engs"></div>
+</div>
+
+<div class="card">
+  <h2>Consulta final</h2>
+  <div id="prev"></div>
+  <div class="row" style="margin-top:10px">
+    <button class="p" id="go">Buscar en los seleccionados</button>
+    <button id="copy">Copiar consulta</button>
+  </div>
+  <div class="n">Al abrir varias pestañas a la vez el navegador puede bloquearlas: permití las ventanas emergentes para este archivo.</div>
+</div>
+</div>
+
+<script>
+const ENGINES=[
+ {id:'google',n:'Google',u:'https://www.google.com/search?q=',on:1},
+ {id:'bing',n:'Bing',u:'https://www.bing.com/search?q=',on:1},
+ {id:'ddg',n:'DuckDuckGo',u:'https://duckduckgo.com/?q=',on:1},
+ {id:'brave',n:'Brave',u:'https://search.brave.com/search?q=',on:1},
+ {id:'yandex',n:'Yandex',u:'https://yandex.com/search/?text=',on:0},
+ {id:'yahoo',n:'Yahoo',u:'https://search.yahoo.com/search?p=',on:0},
+ {id:'ecosia',n:'Ecosia',u:'https://www.ecosia.org/search?q=',on:0},
+ {id:'startpage',n:'Startpage',u:'https://www.startpage.com/do/search?q=',on:0},
+ {id:'qwant',n:'Qwant',u:'https://www.qwant.com/?q=',on:0},
+ {id:'baidu',n:'Baidu',u:'https://www.baidu.com/s?wd=',on:0}
+];
+// t: plantilla; {v} = valor
+const MODS=[
+ {id:'site',l:'site:',ph:'ejemplo.com',t:'site:{v}'},
+ {id:'nsite',l:'-site:',ph:'excluir sitio',t:'-site:{v}'},
+ {id:'ft',l:'filetype:',ph:'pdf, xlsx, docx…',t:'filetype:{v}'},
+ {id:'it',l:'intitle:',ph:'palabra en el título',t:'intitle:{v}'},
+ {id:'iu',l:'inurl:',ph:'palabra en la URL',t:'inurl:{v}'},
+ {id:'ix',l:'intext:',ph:'palabra en el texto',t:'intext:{v}'},
+ {id:'ex',l:'Excluir palabras',ph:'palabra1 palabra2',t:null,f:v=>v.split(/\s+/).filter(Boolean).map(x=>'-'+x).join(' ')},
+ {id:'inc',l:'Agregar exactas',ph:'frase 1, frase 2',t:null,f:v=>v.split(',').map(x=>x.trim()).filter(Boolean).map(x=>'"'+x+'"').join(' ')},
+ {id:'aft',l:'after:',ph:'AAAA-MM-DD',t:'after:{v}'},
+ {id:'bef',l:'before:',ph:'AAAA-MM-DD',t:'before:{v}'},
+ {id:'ioi',l:'Index of',ph:'',t:null,f:()=>'intitle:"index of" "parent directory"',noval:1},
+ {id:'raw',l:'Texto libre',ph:'cualquier operador extra',t:'{v}'}
+];
+const $=id=>document.getElementById(id);
+$('mods').innerHTML=MODS.map(m=>`<div class="mod"><label><input type="checkbox" id="c_${m.id}">${m.l}</label>${m.noval?'<span class="n" style="margin:0">sin valor</span>':`<input type="text" id="v_${m.id}" placeholder="${m.ph}">`}</div>`).join('');
+$('engs').innerHTML=ENGINES.map(e=>`<div class="eng"><label><input type="checkbox" id="e_${e.id}" ${e.on?'checked':''}>${e.n}</label><button data-e="${e.id}">Ir</button></div>`).join('');
+
+function build(){
+  let q=$('q').value.trim();
+  if(!q&&!MODS.some(m=>$('c_'+m.id).checked))return '';
+  let base=q?($('exact').checked?`"${q}"`:q):'';
+  const alts=$('alt').value.split(',').map(x=>x.trim()).filter(Boolean);
+  if(base&&alts.length)base='('+[base,...alts].join(' OR ')+')';
+  const parts=base?[base]:[];
+  MODS.forEach(m=>{
+    if(!$('c_'+m.id).checked)return;
+    const v=m.noval?'':$('v_'+m.id).value.trim();
+    if(!m.noval&&!v)return;
+    parts.push(m.f?m.f(v):m.t.replace('{v}',v));
+  });
+  return parts.join(' ');
+}
+function upd(){$('prev').textContent=build()||'(escribí algo para buscar)'}
+function open1(id){
+  const q=build(); if(!q)return;
+  const e=ENGINES.find(x=>x.id===id);
+  window.open(e.u+encodeURIComponent(q),'_blank','noopener');
+}
+document.addEventListener('input',upd);
+document.addEventListener('change',upd);
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click()});
+$('go').onclick=()=>ENGINES.filter(e=>$('e_'+e.id).checked).forEach(e=>open1(e.id));
+$('engs').addEventListener('click',e=>{const b=e.target.closest('button[data-e]');if(b)open1(b.dataset.e)});
+$('all').onclick=()=>{ENGINES.forEach(e=>$('e_'+e.id).checked=true)};
+$('none').onclick=()=>{ENGINES.forEach(e=>$('e_'+e.id).checked=false)};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(build());$('copy').textContent='¡Copiado!';setTimeout(()=>$('copy').textContent='Copiar consulta',1200)}catch(_){}};
+upd();
+</script>
+</body>
+</html>
